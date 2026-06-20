@@ -26,6 +26,8 @@ services:
     restart: unless-stopped
     ports:
       - "8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # <--- Đã thêm để kết nối với Ollama trên Linux
     environment:
       MODEL_CHAT: ${MODEL_CHAT:-qwen2.5:14b}
       MODEL_EMB: ${MODEL_EMB:-bge-m3}
@@ -40,8 +42,7 @@ services:
       PASSWORD_POSTGRE: admin123
       PYTHONUNBUFFERED: 1
     volumes:
-      - ./faiss.index:/app/faiss.index
-      - ./ingestion:/app/ingestion
+      - ./ingestion:/app/ingestion           # <--- Đã XÓA dòng faiss.index gây lỗi
     depends_on:
       mongodb:
         condition: service_healthy
