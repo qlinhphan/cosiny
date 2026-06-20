@@ -1,0 +1,14 @@
+python-dotenv
+openai
+langchain-core
+langchain-community
+langchain-openai
+langchain-text-splitters
+faiss-cpu
+numpy
+pymongo
+fastapi
+uvicorn[standard]
+requests
+psycopg2-binary
+python-docx

@@ -1,0 +1,105 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM python:3.11-slim
+
+        ENV PYTHONDONTWRITEBYTECODE=1
+        ENV PYTHONUNBUFFERED=1
+
+        WORKDIR /app
+
+        RUN apt-get update \
+            && apt-get install -y --no-install-recommends build-essential \
+            && rm -rf /var/lib/apt/lists/*
+
+        COPY requirements.txt .
+        RUN pip install --no-cache-dir -r requirements.txt
+
+        COPY . .
+
+        EXPOSE 8000
+
+        CMD ["python", "-m", "uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000"]
+    container_name: bacha_api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      MODEL_CHAT: ${MODEL_CHAT:-qwen2.5:14b}
+      MODEL_EMB: ${MODEL_EMB:-bge-m3}
+      CHAT_API_SERVER: ${CHAT_API_SERVER:-http://host.docker.internal:11434/api/generate}
+      EMBED_API_SERVER: ${EMBED_API_SERVER:-http://host.docker.internal:11434/api/embed}
+      MIN_SCORE_RECHIEVAL: ${MIN_SCORE_RECHIEVAL:-0.55}
+      MONGODB_URI: mongodb://admin:supersecretpassword@mongodb:27017/
+      HOST_POSTGRE: postgres
+      PORT_POSTGRE: 5432
+      DATABASE_PORTGRE: WikiDB
+      USER_POSTGRE: admin
+      PASSWORD_POSTGRE: admin123
+      PYTHONUNBUFFERED: 1
+    volumes:
+      - ./faiss.index:/app/faiss.index
+      - ./ingestion:/app/ingestion
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  mongodb:
+    image: mongo:7
+    container_name: mongodb_server
+    restart: unless-stopped
+    ports:
+      - "27018:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: supersecretpassword
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mongo-express:
+    image: mongo-express:1.0.2
+    container_name: mongo_express_ui
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_ADMINUSERNAME: admin
+      ME_CONFIG_MONGODB_ADMINPASSWORD: supersecretpassword
+      ME_CONFIG_MONGODB_URL: mongodb://admin:supersecretpassword@mongodb:27017/
+      ME_CONFIG_BASICAUTH: "false"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16
+    container_name: postgres_wiki_db
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin123
+      POSTGRES_DB: WikiDB
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d WikiDB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mongo_data:
+  pgdata:
+    name: postgres_wiki_data
